@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Conference deadlines</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #18212b;
+      background: #f4f6f8;
+      --muted: #52606c;
+      --line: #dce3ea;
+      --accent: #155c82;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 70rem; margin: 0 auto; padding: 3rem 1.5rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -.045em; margin: .25rem 0 .65rem; }
+    h2 { margin: 0; font-size: 1.3rem; letter-spacing: -.015em; }
+    p { margin: 0; line-height: 1.55; }
+    a { color: var(--accent); text-underline-offset: .18em; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    header { margin-bottom: 2rem; }
+    section { margin-top: 1.5rem; }
+    .toolbar, .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.1rem; }
+    .toolbar { justify-content: space-between; margin-bottom: .75rem; }
+    .filters label { display: inline-flex; align-items: center; gap: .45rem; }
+    .categories {
+      min-width: 0;
+      margin: 0 0 .8rem;
+      padding: .65rem .8rem .8rem;
+      border: 1px solid var(--line);
+      border-radius: .45rem;
+      background: white;
+    }
+    .categories legend { padding: 0 .3rem; font-weight: 600; }
+    input { accent-color: var(--accent); }
+    select, button {
+      min-height: 2.5rem;
+      padding: .35rem .65rem;
+      border: 1px solid #a9b8c5;
+      border-radius: .45rem;
+      background: white;
+      color: inherit;
+      font: inherit;
+    }
+    button { cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    .status { color: var(--muted); font-size: .875rem; margin: .75rem 0; }
+    .panel { border: 1px solid var(--line); border-radius: .75rem; background: white; overflow: hidden; }
+    .list { list-style: none; padding: 0; margin: 0; }
+    .deadline {
+      display: grid;
+      grid-template-columns: minmax(8.5rem, 1fr) minmax(10rem, 2fr) minmax(7rem, 1fr) max-content;
+      align-items: center;
+      gap: .25rem 1rem;
+      padding: .85rem 1rem;
+    }
+    .deadline + .deadline { border-top: 1px solid var(--line); }
+    .deadline time { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .deadline .zone, .conference .meeting { display: block; color: var(--muted); font-size: .875rem; }
+    .deadline .label { font-weight: 550; }
+    .conference-name { justify-self: start; white-space: nowrap; }
+    .calendar-link {
+      justify-self: start;
+      padding: .35rem .55rem;
+      border: 1px solid #a9b8c5;
+      border-radius: .4rem;
+      font-size: .875rem;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .calendar-link:hover { background: #f4f6f8; text-decoration: underline; }
+    .empty { padding: 1rem; color: var(--muted); }
+    .conferences {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+      gap: .65rem;
+      margin-top: .75rem;
+    }
+    .conference { padding: .75rem .9rem; }
+    .conference a { font-weight: 650; }
+    footer { color: var(--muted); margin-top: 1.5rem; font-size: .875rem; }
+    [hidden] { display: none !important; }
+    @media (max-width: 46rem) {
+      main { padding: 1.75rem .9rem; }
+      .deadline { grid-template-columns: 1fr auto; gap: .35rem .65rem; }
+      .deadline .label { grid-column: 1 / -1; grid-row: 2; }
+      .conference-name { grid-column: 2; grid-row: 1; }
+      .calendar-link { grid-column: 1 / -1; grid-row: 3; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Conference deadlines</h1>
+      <p><a href="mailto:orenfr@bgu.ac.il?subject=Conference%20deadline%20tracker">Suggest a conference or date correction</a></p>
+    </header>
+
+    <section aria-labelledby="deadlines-heading">
+      <div class="toolbar">
+        <h2 id="deadlines-heading">Upcoming deadlines</h2>
+        <button type="button" id="refresh">Refresh</button>
+      </div>
+      <fieldset class="categories">
+        <legend>Categories</legend>
+        <div class="filters" id="categories"></div>
+      </fieldset>
+      <div class="filters">
+        <label for="venue">Conference <select id="venue"><option value="">All</option></select></label>
+        <label><input type="checkbox" id="submissions"> Paper and abstract deadlines only</label>
+        <label><input type="checkbox" id="past"> Include past dates</label>
+      </div>
+      <p id="status" class="status" role="status">Loading dates…</p>
+      <div class="panel">
+        <ul class="list" id="deadlines"></ul>
+        <p id="empty" class="empty" hidden>No deadlines match these filters.</p>
+        <noscript><p class="empty">Enable JavaScript to load conference dates.</p></noscript>
+      </div>
+    </section>
+
+    <section aria-labelledby="tracked-heading">
+      <h2 id="tracked-heading">Tracked conferences</h2>
+      <ul class="list conferences" id="conferences"></ul>
+      <p id="no-categories" class="status" hidden>Select a category to see its conferences.</p>
+    </section>
+
+    <footer>
+      <p>Dates use the listed time zone. AoE means Anywhere on Earth (UTC−12). Check the linked conference site before submitting.</p>
+      <p>Live deadline data from <a href="https://ccfddl.com/">CCF Deadlines</a>.</p>
+    </footer>
+  </main>
+  <script>
+    // Add a conference to its category using the acronym listed at https://ccfddl.com/.
+    const watchlist = {
+      CV: ["ICCV", "CVPR", "ECCV"],
+      ML: ["NeurIPS", "ICML", "AISTATS", "UAI"],
+    };
+    const conferenceSites = {
+      CVPR: "https://cvpr.thecvf.com/",
+      ICCV: "https://iccv.thecvf.com/",
+      ECCV: "https://eccv.ecva.net/",
+      ICML: "https://icml.cc/",
+      NeurIPS: "https://neurips.cc/Conferences/FutureMeetings",
+      AISTATS: "https://aistats.org/",
+      UAI: "https://www.auai.org/",
+    };
+
+    // Official dates supplement the feed and provide a fallback on a failed refresh.
+    // Each deadline is [label, YYYY-MM-DD, optional HH:MM, optional time zone].
+    // Keys in overrides replace the corresponding feed field for this edition.
+    const officialEditions = {
+      CVPR: {
+        year: 2027, end: "2027-06-24", meeting: "22–24 June 2027 · Seattle",
+        link: "https://cvpr.thecvf.com/Conferences/2027/Dates",
+        dates: {
+          abstract_deadline: ["Paper registration", "2026-11-10", "23:59", "AoE"],
+          deadline: ["Full paper submission", "2026-11-16", "23:59", "AoE"],
+          supplementary: ["Supplementary materials", "2026-11-23", "23:59", "AoE"],
+          reviews: ["Reviews released", "2027-01-25", "23:59", "AoE"],
+          rebuttal_deadline: ["Rebuttal ends", "2027-02-01"],
+          decision_deadline: ["Final decisions", "2027-02-25", "23:59", "AoE"],
+        },
+      },
+      ICCV: {
+        year: 2027, end: "2027-10-07", meeting: "5–7 October 2027 · Hong Kong",
+        link: "https://iccv.thecvf.com/Conferences/2027/Dates",
+        dates: {
+          abstract_deadline: ["Paper enrollment", "2027-03-04", "23:59", "AoE"],
+          deadline: ["Full paper submission", "2027-03-11", "23:59", "AoE"],
+          reviews: ["Reviews released", "2027-05-05", "23:59", "AoE"],
+          rebuttal_deadline: ["Rebuttal ends", "2027-05-12", "23:59", "AoE"],
+          decision_deadline: ["Final decisions", "2027-06-09", "23:59", "AoE"],
+          camera_ready: ["Camera-ready deadline", "2027-07-09", "23:59", "AoE"],
+        },
+      },
+      ICML: {
+        year: 2027, end: "2027-08-04", meeting: "2–4 August 2027 · Rio de Janeiro",
+        link: "https://icml.cc/Conferences/2027/Dates",
+        dates: {
+          abstract_deadline: ["Abstract submission", "2027-01-14", "23:59", "AoE"],
+          deadline: ["Full paper submission", "2027-01-22", "23:59", "AoE"],
+          first_stage: ["First-stage rejection notification", "2027-02-23"],
+          decision_deadline: ["Final decisions", "2027-05-03"],
+        },
+        overrides: ["decision_deadline"],
+      },
+      AISTATS: {
+        year: 2027, end: "2027-05-06", meeting: "3–6 May 2027 · Montréal",
+        link: "https://virtual.aistats.org/Conferences/2027/Dates",
+        dates: {
+          abstract_deadline: ["Abstract submission", "2026-09-29", "23:59", "AoE"],
+          deadline: ["Full paper submission", "2026-10-06", "23:59", "AoE"],
+          reviews: ["Reviews released", "2026-11-16"],
+          rebuttal_deadline: ["Author–reviewer discussion ends", "2026-12-03"],
+          decision_deadline: ["Paper decisions", "2027-01-20"],
+        },
+        overrides: ["rebuttal_deadline", "decision_deadline"],
+      },
+      UAI: {
+        year: 2027, end: "2027-08-19", meeting: "17–19 August 2027 · Toronto",
+        link: "https://www.auai.org/uai2027/important_dates",
+        dates: {
+          deadline: ["Full paper submission", "2027-02-26", "23:59", "AoE"],
+          reviews: ["Reviews released", "2027-04-23", "23:59", "AoE"],
+          rebuttal_deadline: ["Author discussion ends", "2027-05-07", "23:59", "AoE"],
+          decision_deadline: ["Author notification", "2027-06-01", "23:59", "AoE"],
+          camera_ready: ["Camera-ready deadline", "2027-07-08", "23:59", "AoE"],
+        },
+      },
+    };
+
+    const feedUrl = "https://ccfddl.com/conference/allconf.json";
+    const feedFields = {
+      abstract_deadline: "Abstract submission / registration",
+      deadline: "Full paper submission",
+      rebuttal_deadline: "Rebuttal ends",
+      decision_deadline: "Paper decisions",
+    };
+    const submissionFields = new Set(["abstract_deadline", "deadline"]);
+    const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+    const calendarDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jerusalem" });
+    const categories = document.querySelector("#categories");
+    const categoryInputs = new Map();
+    const venueSelect = document.querySelector("#venue");
+    const submissionsToggle = document.querySelector("#submissions");
+    const pastToggle = document.querySelector("#past");
+    const refreshButton = document.querySelector("#refresh");
+    const status = document.querySelector("#status");
+    let feed = [];
+
+    function httpsUrl(url) {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function link(text, url, className) {
+      const href = httpsUrl(url);
+      const node = element(href ? "a" : "span", text, className);
+      if (href) node.href = href;
+      return node;
+    }
+
+    function parseFeedDate(value) {
+      const parts = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(?::(\d{2}))?)?$/.exec(value);
+      return parts ? { day: parts[1], time: parts[2], seconds: parts[3] } : null;
+    }
+
+    function utcOffset(zone) {
+      if (/^AoE$|^UTC-12:?(00)?$/i.test(zone)) return "-12:00";
+      if (/^UTC$|^GMT$|^Z$/i.test(zone)) return "+00:00";
+      const parts = /^(?:UTC|GMT)([+-])(\d{1,2})(?::?(\d{2}))?$/i.exec(zone);
+      return parts ? parts[1] + parts[2].padStart(2, "0") + ":" + (parts[3] || "00") : null;
+    }
+
+    function deadlineTimestamp(row) {
+      const offset = utcOffset(row.zone);
+      if (!row.time || !offset) return NaN;
+      return Date.parse(row.day + "T" + row.time + ":" + (row.seconds || "59") + offset);
+    }
+
+    function activeEdition(name, today) {
+      const series = feed.find(item => item.title?.toLowerCase() === name.toLowerCase());
+      const official = officialEditions[name];
+      const year = Number(today.slice(0, 4));
+      const editions = (series?.confs || []).filter(edition => {
+        if (edition.year < year) return false;
+        if (edition.year > year) return true;
+        if (official?.year === edition.year) return official.end >= today;
+        const opening = parseFeedDate(edition.opening)?.day;
+        // CCF gives the opening date, so retain the edition for the meeting week.
+        return !opening || Date.parse(opening) + 7 * 86400000 >= Date.parse(today);
+      });
+      const live = editions.sort((a, b) => a.year - b.year)[0];
+      const seed = official && official.end >= today && (!live || official.year <= live.year) ? official : null;
+      const current = live && (!seed || live.year === seed.year) ? live : null;
+      const editionYear = seed?.year || current?.year;
+      const officialSite = seed?.link || current?.link || conferenceSites[name] || series?.confs?.at(-1)?.link;
+      const rows = new Map();
+
+      if (seed) {
+        for (const [key, [label, day, time, zone]] of Object.entries(seed.dates)) {
+          rows.set(key, { label, day, time, zone, source: seed.link, isSubmission: submissionFields.has(key) });
+        }
+      }
+      for (const [index, timeline] of (current?.timeline || []).entries()) {
+        for (const [key, label] of Object.entries(feedFields)) {
+          const value = parseFeedDate(timeline[key]);
+          if (!value || (index === 0 && seed?.overrides?.includes(key))) continue;
+          const rowKey = index === 0 ? key : key + ":" + index;
+          const seeded = rows.get(rowKey);
+          // Keep the official link for an unchanged date and use the feed for updates.
+          const liveRow = {
+            ...value, zone: current.timezone, label: seeded?.label || label, source: current.link,
+            isSubmission: submissionFields.has(key),
+          };
+          const seededTimestamp = seeded && deadlineTimestamp(seeded);
+          if (!seeded || seeded.day !== value.day ||
+              (Number.isFinite(seededTimestamp) && deadlineTimestamp(liveRow) !== seededTimestamp)) {
+            rows.set(rowKey, liveRow);
+          }
+        }
+      }
+      return {
+        name, year: editionYear, officialSite,
+        meeting: seed?.meeting || [current?.date, current?.place].filter(Boolean).join(" · "),
+        rows: [...rows.values()].map(row => ({ ...row, name, year: editionYear, source: row.source || officialSite })),
+      };
+    }
+
+    function isUpcoming(row, today, now) {
+      const timestamp = deadlineTimestamp(row);
+      return Number.isFinite(timestamp) ? timestamp >= now : row.day >= today;
+    }
+
+    function chronologicalValue(row) {
+      const timestamp = deadlineTimestamp(row);
+      return Number.isFinite(timestamp) ? timestamp : Date.parse(row.day + "T23:59:59Z");
+    }
+
+    function googleCalendarLink(row) {
+      const day = row.day.replaceAll("-", "");
+      const nextDay = new Date(Date.parse(row.day) + 86400000).toISOString().slice(0, 10).replaceAll("-", "");
+      const dates = day + "/" + nextDay;
+
+      const title = row.name + " " + row.year + " · " + row.label;
+      const source = httpsUrl(row.source);
+      const originalDeadline = [row.day, row.time, row.zone].filter(Boolean).join(" ");
+      const details = ["Published deadline: " + originalDeadline, source].filter(Boolean).join("\n");
+      const url = new URL("https://calendar.google.com/calendar/r/eventedit");
+      url.search = new URLSearchParams({ action: "TEMPLATE", text: title, dates, details }).toString();
+      const action = link("Add to Google Calendar", url.href, "calendar-link");
+      action.target = "_blank";
+      action.rel = "noopener noreferrer";
+      action.setAttribute("aria-label", "Add " + title + " to Google Calendar");
+      return action;
+    }
+
+    function deadlineItem(row) {
+      const item = element("li", null, "deadline");
+      const date = element("div");
+      const time = element("time", dateFormat.format(new Date(row.day + "T00:00:00Z")));
+      time.dateTime = row.day;
+      date.append(time);
+      if (row.time) {
+        const zone = utcOffset(row.zone) === "-12:00" ? "AoE" : row.zone;
+        date.append(element("span", [row.time, zone].filter(Boolean).join(" "), "zone"));
+      }
+      const source = link(row.name + " " + row.year, row.source, "conference-name");
+      item.append(date, element("span", row.label, "label"), source, googleCalendarLink(row));
+      return item;
+    }
+
+    function selectedVenues() {
+      return Object.entries(watchlist)
+        .filter(([category]) => categoryInputs.get(category).checked)
+        .flatMap(([, venues]) => venues);
+    }
+
+    function updateVenueOptions() {
+      const selected = venueSelect.value;
+      const venues = selectedVenues();
+      venueSelect.replaceChildren(new Option("All", ""), ...venues.map(name => new Option(name, name)));
+      venueSelect.value = venues.includes(selected) ? selected : "";
+      venueSelect.disabled = venues.length === 0;
+      render();
+    }
+
+    function render() {
+      const now = Date.now();
+      const today = calendarDay.format(now);
+      const editions = selectedVenues().map(name => activeEdition(name, today));
+      const filtered = editions.filter(edition => !venueSelect.value || edition.name === venueSelect.value);
+      const rows = filtered.flatMap(edition => edition.rows)
+        .filter(row => pastToggle.checked || isUpcoming(row, today, now))
+        .filter(row => !submissionsToggle.checked || row.isSubmission)
+        .sort((a, b) => chronologicalValue(a) - chronologicalValue(b));
+      document.querySelector("#deadlines").replaceChildren(...rows.map(deadlineItem));
+      document.querySelector("#empty").hidden = rows.length > 0;
+      const heading = submissionsToggle.checked ? "Submission deadlines" : "Deadlines and key dates";
+      document.querySelector("#deadlines-heading").textContent = pastToggle.checked ? heading : "Upcoming " + heading.toLowerCase();
+      document.querySelector("#no-categories").hidden = editions.length > 0;
+
+      document.querySelector("#conferences").replaceChildren(...editions.map(edition => {
+        const item = element("li", null, "conference panel");
+        const title = edition.year ? edition.name + " " + edition.year : edition.name;
+        item.append(link(title, edition.officialSite));
+        if (edition.meeting) item.append(element("span", edition.meeting, "meeting"));
+        if (!edition.rows.length) item.append(element("span", "No deadlines available", "meeting"));
+        return item;
+      }));
+    }
+
+    async function refresh() {
+      refreshButton.disabled = true;
+      status.textContent = "Checking the deadline feed…";
+      try {
+        const response = await fetch(feedUrl, { cache: "no-cache", signal: AbortSignal.timeout(12000) });
+        if (!response.ok) throw new Error("Deadline feed returned HTTP " + response.status);
+        const data = await response.json();
+        if (!Array.isArray(data) || !data.some(item => Array.isArray(item.confs))) {
+          throw new Error("Unexpected deadline feed format");
+        }
+        feed = data;
+        status.textContent = "Feed checked " + new Intl.DateTimeFormat("en-GB", {
+          dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jerusalem",
+        }).format(new Date()) + " (Israel time).";
+      } catch {
+        status.textContent = feed.length
+          ? "The latest refresh failed. Showing dates from the previous check."
+          : "The deadline feed is unavailable. Showing saved official dates.";
+      } finally {
+        render();
+        refreshButton.disabled = false;
+      }
+    }
+
+    for (const category of Object.keys(watchlist)) {
+      const label = element("label");
+      const checkbox = element("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = true;
+      checkbox.addEventListener("change", updateVenueOptions);
+      label.append(checkbox, category);
+      categories.append(label);
+      categoryInputs.set(category, checkbox);
+    }
+    venueSelect.addEventListener("change", render);
+    submissionsToggle.addEventListener("change", render);
+    pastToggle.addEventListener("change", render);
+    refreshButton.addEventListener("click", refresh);
+    updateVenueOptions();
+    refresh();
+  </script>
+</body>
+</html>
